@@ -3,6 +3,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 // Receives connection events and messages and updates our peer state
 public class MessageHandler implements ConnectionManager.Handler {
@@ -21,6 +22,7 @@ public class MessageHandler implements ConnectionManager.Handler {
     private final PeerLogger logger;
     private final PieceManager pieceManager;
     private final CommonConfig config;
+    private final AtomicInteger pendingHaveBroadcasts = new AtomicInteger();
 
     // Set after the manager is created since the manager needs this handler first
     private ConnectionManager manager;
@@ -36,6 +38,35 @@ public class MessageHandler implements ConnectionManager.Handler {
 
     public void setConnectionManager(ConnectionManager manager) {
         this.manager = manager;
+    }
+
+    public boolean allPeersComplete(List<PeerInfo> peers) {
+        if (!hasAllPieces(state.getLocalBitfield()) || pendingHaveBroadcasts.get() != 0) {
+            return false;
+        }
+
+        for (PeerInfo peer : peers) {
+            int peerId = peer.getPeerId();
+            if (peerId != localPeerId && !hasAllPieces(state.getNeighborBitfield(peerId))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private boolean hasAllPieces(boolean[] bitfield) {
+        if (bitfield == null) {
+            return false;
+        }
+
+        for (boolean hasPiece : bitfield) {
+            if (!hasPiece) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     @Override
@@ -174,24 +205,28 @@ public class MessageHandler implements ConnectionManager.Handler {
             return;
         }
 
-        state.completePieceDownload(pieceIndex, peerId, data.length);
+        pendingHaveBroadcasts.incrementAndGet();
+        try {
+            state.completePieceDownload(pieceIndex, peerId, data.length);
 
-        int count = countLocalPieces();
-        logger.log("Peer " + localPeerId + " has downloaded the piece " + pieceIndex
-                + " from " + peerId + ". Now the number of pieces it has is "
-                + count + ".");
+            int count = countLocalPieces();
+            logger.log("Peer " + localPeerId + " has downloaded the piece " + pieceIndex
+                    + " from " + peerId + ". Now the number of pieces it has is "
+                    + count + ".");
 
-        if (count == config.getNumberOfPieces()) {
-            logger.log("Peer " + localPeerId + " has downloaded the complete file.");
+            if (count == config.getNumberOfPieces()) {
+                logger.log("Peer " + localPeerId + " has downloaded the complete file.");
+            }
+
+            // Tell everyone, then drop interest in neighbors we no longer need
+            byte[] have = ByteBuffer.allocate(4).putInt(pieceIndex).array();
+            for (int id : connectedNeighbors()) {
+                send(id, HAVE, have);
+                updateInterest(id, false);
+            }
+        } finally {
+            pendingHaveBroadcasts.decrementAndGet();
         }
-
-        // Tell everyone, then drop interest in neighbors we no longer need
-        byte[] have = ByteBuffer.allocate(4).putInt(pieceIndex).array();
-        for (int id : connectedNeighbors()) {
-            send(id, HAVE, have);
-            updateInterest(id, false);
-        }
-
         requestNextPiece(peerId);
     }
 
