@@ -31,7 +31,7 @@ public class PieceManager {
     }
 
     public int getNumberOfPieces() {
-        return (int) ((fileSize + pieceSize - 1) / pieceSize);
+        return Math.toIntExact(1 + (fileSize - 1) / pieceSize);
     }
 
     public int getPieceLength(int pieceIndex) {
