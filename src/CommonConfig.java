@@ -48,6 +48,6 @@ public class CommonConfig {
     }
 
     public int getNumberOfPieces() {
-        return (int) Math.ceil((double) fileSize / pieceSize);
+        return Math.toIntExact(1 + (fileSize - 1) / pieceSize);
     }
 }
