@@ -15,6 +15,14 @@ public class PieceManager {
             long fileSize,
             int pieceSize) throws IOException {
 
+        if (peerDirectory == null || fileName == null || fileName.isBlank()) {
+            throw new IllegalArgumentException("Invalid file location");
+        }
+
+        if (fileSize <= 0 || pieceSize <= 0) {
+            throw new IllegalArgumentException("Invalid file or piece size");
+        }
+                
         this.filePath = peerDirectory.resolve(fileName);
         this.fileSize = fileSize;
         this.pieceSize = pieceSize;
@@ -72,6 +80,23 @@ public class PieceManager {
 
     public boolean fileExists() {
         return Files.exists(filePath);
+    }
+    
+    public void validateSeedFile() throws IOException {
+        if (!Files.isRegularFile(filePath)) {
+            throw new IOException("Starting file not found: " + filePath);
+        }
+
+        if (Files.size(filePath) != fileSize) {
+            throw new IOException("Starting file size does not match Common.cfg");
+        }
+    }
+
+    public void initializeEmptyFile() throws IOException {
+        try (RandomAccessFile file = new RandomAccessFile(filePath.toFile(), "rw")) {
+            file.setLength(0);
+            file.setLength(fileSize);
+        }
     }
 
     private void checkPieceIndex(int pieceIndex) {

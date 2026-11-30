@@ -3,6 +3,8 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 public class ConfigReader {
 
@@ -15,6 +17,7 @@ public class ConfigReader {
         String fileName = null;
         long fileSize = -1;
         int pieceSize = -1;
+        Set<String> seenSettings = new HashSet<>();
 
         try (BufferedReader reader =
                      new BufferedReader(new FileReader(filePath))) {
@@ -38,6 +41,9 @@ public class ConfigReader {
 
                 String key = parts[0];
                 String value = parts[1];
+                if (!seenSettings.add(key)) {
+                    throw new IOException("Duplicate Common.cfg setting: " + key);
+                }
 
                 switch (key) {
                     case "NumberOfPreferredNeighbors":
@@ -73,6 +79,8 @@ public class ConfigReader {
                         );
                 }
             }
+        }catch (NumberFormatException e) {
+            throw new IOException("Invalid numeric value in Common.cfg", e);
         }
 
         if (numberOfPreferredNeighbors < 0 ||
@@ -101,6 +109,7 @@ public class ConfigReader {
             throws IOException {
 
         List<PeerInfo> peers = new ArrayList<>();
+        Set<Integer> seenPeerIds = new HashSet<>();
 
         try (BufferedReader reader =
                      new BufferedReader(new FileReader(filePath))) {
@@ -128,6 +137,19 @@ public class ConfigReader {
 
                 int hasFileValue = Integer.parseInt(parts[3]);
 
+                if (peerId <= 0) {
+                    throw new IOException("Peer ID must be positive.");
+                }
+
+                if (port < 1 || port > 65535) {
+                    throw new IOException("Invalid port for peer " + peerId);
+                }
+
+                if (!seenPeerIds.add(peerId)) {
+                    throw new IOException("Duplicate peer ID: " + peerId);
+                }
+
+
                 if (hasFileValue != 0 && hasFileValue != 1) {
                     throw new IOException(
                         "Peer file flag must be 0 or 1."
@@ -143,6 +165,8 @@ public class ConfigReader {
                     )
                 );
             }
+        }catch (NumberFormatException e) {
+            throw new IOException("Invalid numeric value in PeerInfo.cfg", e);
         }
 
         if (peers.isEmpty()) {
